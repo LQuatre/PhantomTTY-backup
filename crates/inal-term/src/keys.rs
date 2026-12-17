@@ -215,6 +215,9 @@ fn kitty(ks: &Keystroke, mode: TermMode, event: KeyEvent) -> Option<Vec<u8>> {
     if event == KeyEvent::Release && !events {
         return None;
     }
+    // without event reporting a held key's repeats are plain presses (the kitty spec): before, a held arrow went out
+    // as `CSI ; 1 B` after the first `CSI B`, which Claude Code does not read, so the cursor moved only once
+    let event = if event == KeyEvent::Repeat && !events { KeyEvent::Press } else { event };
     let m = &ks.modifiers;
     let (mut shift, alt, ctrl) = (m.shift, m.alt, m.control);
     let key = ks.key.as_str();
@@ -647,6 +650,9 @@ mod tests {
         let f = TermMode::DISAMBIGUATE_ESC_CODES | TermMode::REPORT_EVENT_TYPES;
         assert_eq!(kitty("enter", "s", None, f, KeyEvent::Release).as_deref(), Some("\x1b[13;2:3u"));
         assert_eq!(kitty("up", "", None, f, KeyEvent::Repeat).as_deref(), Some("\x1b[1;1:2A"));
+        // without event reporting (Claude Code asks for flags 5) a repeat is the same as a press
+        assert_eq!(kitty("down", "", None, TermMode::DISAMBIGUATE_ESC_CODES | TermMode::REPORT_ALTERNATE_KEYS, KeyEvent::Repeat), kitty("down", "", None, TermMode::DISAMBIGUATE_ESC_CODES | TermMode::REPORT_ALTERNATE_KEYS, KeyEvent::Press));
+        assert_eq!(kitty("left", "c", None, TermMode::DISAMBIGUATE_ESC_CODES, KeyEvent::Repeat).as_deref(), Some("\x1b[1;5D"));
         let all = f | TermMode::REPORT_ALL_KEYS_AS_ESC | TermMode::REPORT_ASSOCIATED_TEXT;
         assert_eq!(kitty("a", "", Some("a"), all, KeyEvent::Press).as_deref(), Some("\x1b[97;1;97u"));
         assert_eq!(kitty("a", "", Some("a"), all, KeyEvent::Release).as_deref(), Some("\x1b[97;1:3u"));

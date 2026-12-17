@@ -512,8 +512,14 @@ impl Workspace {
     /// with the program Windows has for it. A folder becomes the tree's root.
     fn open_file(&mut self, path: &Path, cx: &mut Context<Self>) {
         if path.is_dir() {
-            let p = path.to_path_buf();
-            self.tree.update(cx, |tree, cx| tree.set_root(p, cx));
+            // with the file tree in view it shows the folder; with it closed a click on a folder did nothing that
+            // could be seen, so the folder opens in the file manager
+            if self.state.sidebar_open {
+                let p = path.to_path_buf();
+                self.tree.update(cx, |tree, cx| tree.set_root(p, cx));
+            } else {
+                cx.open_with_system(path);
+            }
             return;
         }
         let editor = std::env::var("VISUAL").ok().or_else(|| std::env::var("EDITOR").ok()).filter(|e| !e.trim().is_empty());

@@ -123,6 +123,7 @@ fn looks_like_path(s: &str) -> bool {
 
 /// The file or folder a path candidate names, if it exists: relative paths are taken from `cwd`.
 pub fn resolve_path(text: &str, cwd: Option<&Path>) -> Option<PathBuf> {
+    let text = &expand_env(text);
     let expanded = if let Some(rest) = text.strip_prefix("~/").or_else(|| text.strip_prefix("~\\")) {
         let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
         PathBuf::from(home).join(rest)
@@ -138,9 +139,110 @@ pub fn resolve_path(text: &str, cwd: Option<&Path>) -> Option<PathBuf> {
     full.exists().then_some(full)
 }
 
+/// `%NAME%` replaced by that environment variable (`%LOCALAPPDATA%\rustyfiles`, as Windows' own dialogs and many
+/// tools print paths). A name that is not set stays as written.
+fn expand_env(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('%') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        match after.find('%') {
+            Some(close) if close > 0 && !after[..close].contains(['\\', '/', ' ']) => {
+                match std::env::var(&after[..close]) {
+                    Ok(v) => out.push_str(&v),
+                    Err(_) => out.push_str(&rest[open..open + close + 2]),
+                }
+                rest = &after[close + 1..];
+            }
+            _ => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// How many folders a search below the terminal's folder looks into at most.
+pub const SEARCH_BUDGET: usize = 20_000;
+
+/// Whether a path that is not in the terminal's folder is looked for in the folders below it: a relative path of
+/// two parts or more (`out\bench.png`). A bare name ("Cargo.toml") would match a file in many folders.
+pub fn worth_searching_below(text: &str) -> bool {
+    let p = Path::new(text);
+    !p.is_absolute()
+        && !text.starts_with('~')
+        && !text.starts_with('%')
+        && !text.starts_with("..")
+        && !text.starts_with("\\")
+        && p.components().filter(|c| matches!(c, std::path::Component::Normal(_))).count() >= 2
+}
+
+/// The nearest folder below `cwd` (breadth first) that holds `rel`, looking into at most `budget` folders. Hidden
+/// folders and build output (`.git`, `target`, `node_modules`) are left out: they are large and hold copies.
+pub fn find_below(cwd: &Path, rel: &str, budget: usize) -> Option<PathBuf> {
+    let rel = rel.strip_prefix(".\\").or_else(|| rel.strip_prefix("./")).unwrap_or(rel);
+    let mut queue = std::collections::VecDeque::from([cwd.to_path_buf()]);
+    let mut seen = 0;
+    while let Some(dir) = queue.pop_front() {
+        seen += 1;
+        if seen > budget {
+            return None;
+        }
+        if seen > 1 {
+            let candidate = dir.join(rel);
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') || name == "target" || name == "node_modules" {
+                continue;
+            }
+            // (a junction or link to a folder is not followed: it can lead back up)
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                queue.push_back(entry.path());
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Candidate, find, resolve_path};
+    use super::{Candidate, expand_env, find, find_below, resolve_path, worth_searching_below};
+
+    #[test]
+    fn environment_variables_in_a_path() {
+        let local = std::env::var("LOCALAPPDATA").unwrap();
+        assert_eq!(expand_env("%LOCALAPPDATA%\\rustyfiles"), format!("{local}\\rustyfiles"));
+        assert_eq!(expand_env("%NOT_SET_HERE_X%\\a"), "%NOT_SET_HERE_X%\\a");
+        assert_eq!(expand_env("100% sure"), "100% sure");
+        assert_eq!(resolve_path("%LOCALAPPDATA%", None), Some(std::path::PathBuf::from(&local)));
+    }
+
+    #[test]
+    fn a_relative_path_is_found_in_a_folder_below() {
+        let root = std::env::temp_dir().join(format!("inal-links-{}", std::process::id()));
+        let deep = root.join("notes").join("marketing").join("out");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(root.join(".git").join("out")).unwrap();
+        std::fs::write(root.join(".git").join("out").join("bench.png"), b"").unwrap();
+        std::fs::write(deep.join("bench.png"), b"").unwrap();
+        assert_eq!(find_below(&root, "out\\bench.png", 100), Some(deep.join("bench.png")));
+        assert_eq!(find_below(&root, "out/missing.png", 100), None);
+        assert_eq!(find_below(&root, "out\\bench.png", 2), None, "the budget ends the walk");
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(worth_searching_below("threads-1.3\\out\\bench.png"));
+        assert!(!worth_searching_below("Cargo.toml"));
+        assert!(!worth_searching_below("C:\\x\\y.txt"));
+        assert!(!worth_searching_below("..\\x\\y.txt"));
+    }
 
     fn at(line: &str, needle: &str) -> Option<(Candidate, String)> {
         let chars: Vec<char> = line.chars().collect();
