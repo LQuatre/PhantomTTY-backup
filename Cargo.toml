@@ -11,7 +11,7 @@ members = [
 default-members = ["crates/inalterm"]
 
 [workspace.package]
-version = "0.1.400"
+version = "0.1.700"
 edition = "2024"
 license = "MIT"
 publish = false

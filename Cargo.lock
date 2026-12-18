@@ -3540,7 +3540,7 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "inal-panes"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "gpui-kit",
  "inal-ui",
@@ -3551,7 +3551,7 @@ dependencies = [
 
 [[package]]
 name = "inal-term"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "alacritty_terminal",
  "dirs 6.0.0",
@@ -3570,7 +3570,7 @@ dependencies = [
 
 [[package]]
 name = "inal-tree"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "futures",
  "gpui-kit",
@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "inal-ui"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "dirs 6.0.0",
  "futures",
@@ -3595,7 +3595,7 @@ dependencies = [
 
 [[package]]
 name = "inal-zed"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "flate2",
  "futures",
@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "inalterm"
-version = "0.1.400"
+version = "0.1.700"
 dependencies = [
  "anyhow",
  "embed-resource",
