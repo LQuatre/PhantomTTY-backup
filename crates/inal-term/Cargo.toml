@@ -16,10 +16,16 @@ futures.workspace = true
 polling = "3.8"
 # PNG files for pasted images
 image = { workspace = true, features = ["png"] }
+# the session host's requests, and where it runs from
+serde.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Threading",
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_UI_Input_KeyboardAndMouse",

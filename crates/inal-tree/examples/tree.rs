@@ -38,7 +38,7 @@ fn main() {
                 Host { tree, _sub: sub }
             })
         })
-        .unwrap();
+        .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
     });
 }

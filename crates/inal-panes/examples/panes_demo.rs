@@ -104,7 +104,7 @@ fn main() {
                 .detach();
             root
         })
-        .unwrap();
+        .detach();
         cx.activate(true);
     });
 }

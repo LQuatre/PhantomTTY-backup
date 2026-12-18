@@ -98,6 +98,8 @@ pub struct TerminalView {
     opts: SpawnOptions,
     shell: Option<ShellProfile>,
     title: SharedString,
+    /// A name the user gave the tab: shown in place of the program's title until cleared.
+    name: Option<SharedString>,
     cwd: Option<PathBuf>,
     font_size: Option<f32>,
 
@@ -201,6 +203,7 @@ impl TerminalView {
         let shell = opts.shell.clone().or_else(|| pick_shell(&Settings::get(cx).default_shell));
         let title: SharedString = shell.as_ref().map(|s| s.name.clone()).unwrap_or_else(|| t!("Terminal").to_string()).into();
         let cwd = opts.cwd.clone().filter(|p| p.is_dir()).or_else(home_dir);
+        let name = opts.name.clone().filter(|n| !n.trim().is_empty()).map(SharedString::from);
         let focus_handle = cx.focus_handle();
         let subs = vec![
             cx.observe_global::<Theme>(|this, cx| {
@@ -233,6 +236,7 @@ impl TerminalView {
             opts,
             shell,
             title,
+            name,
             cwd,
             font_size: None,
             engine: None,
@@ -290,8 +294,25 @@ impl TerminalView {
     // ---- public API ------------------------------------------------------------------------------------------------
 
     /// What the tab shows: the title the shell set, else the shell's name.
+    /// The tab's title: the name the user gave it, else the program's.
     pub fn title(&self) -> SharedString {
-        self.title.clone()
+        self.name.clone().unwrap_or_else(|| self.title.clone())
+    }
+
+    /// The name the user gave the tab, if any.
+    pub fn name(&self) -> Option<SharedString> {
+        self.name.clone()
+    }
+
+    /// Gives the tab a name of its own (kept whatever title the program sets); empty or `None` goes back to the
+    /// program's title.
+    pub fn set_name(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        let name = name.map(|n| n.trim().replace(['\n', '\r'], " ")).filter(|n| !n.is_empty()).map(SharedString::from);
+        if name != self.name {
+            self.name = name;
+            cx.emit(TerminalEvent::TitleChanged);
+            cx.notify();
+        }
     }
 
     /// The shell's working folder as last reported (the start folder until it reports one).
@@ -449,6 +470,17 @@ impl TerminalView {
         }
     }
 
+    /// This terminal's session in the session host (as a layout saves it), when the host runs its shell.
+    pub fn session_id(&self) -> Option<String> {
+        self.engine.as_ref().and_then(|e| e.session())
+    }
+
+    /// Leaves the shell running in the session host for `keep_secs`, for a window after this one to take over
+    /// (an update restarting inalterm). False when the shell runs in this process.
+    pub fn detach(&self, keep_secs: u32) -> bool {
+        self.engine.as_ref().is_some_and(|e| e.detach(keep_secs))
+    }
+
     pub fn exited(&self) -> Option<Option<i32>> {
         self.exited
     }
@@ -531,7 +563,20 @@ impl TerminalView {
             cx.notify();
             return;
         };
-        match Engine::spawn(&launch, size, self.cell_px, Some(Theme::get(cx).terminal)) {
+        // a session a window detached is taken over (once); when it is gone, a new shell starts
+        #[cfg(windows)]
+        let attached = self.opts.attach.take().and_then(|session| {
+            Engine::attach(&session, launch.scrollback, launch.cursor, size, self.cell_px, Some(Theme::get(cx).terminal))
+                .inspect_err(|e| log::info!("session {session} is gone ({e}); starting a new shell"))
+                .ok()
+        });
+        #[cfg(not(windows))]
+        let attached = None;
+        let started = match attached {
+            Some(a) => Ok(a),
+            None => Engine::spawn(&launch, size, self.cell_px, Some(Theme::get(cx).terminal)),
+        };
+        match started {
             Ok((engine, rx)) => {
                 if !self.pending_input.is_empty() {
                     engine.write(std::mem::take(&mut self.pending_input));
@@ -1580,6 +1625,9 @@ impl TerminalView {
             _ => {
                 let result = match candidate {
                     Candidate::Url(u) => Some(LinkTarget::Url(u)),
+                    Candidate::Web(a) => Some(
+                        links::resolve_path(&a, self.cwd.as_deref()).map(LinkTarget::Path).unwrap_or_else(|| LinkTarget::Url(format!("https://{a}"))),
+                    ),
                     Candidate::Path(p) => {
                         let found = links::resolve_path(&p, self.cwd.as_deref()).map(LinkTarget::Path);
                         if found.is_none() && links::worth_searching_below(&p) {

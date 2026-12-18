@@ -431,14 +431,14 @@ impl SettingsPage {
             .into_any_element()
     }
 
-    fn chips(&self, items: Vec<Chip>, cx: &mut Context<Self>) -> AnyElement {
+    fn chips(&self, key: &'static str, items: Vec<Chip>, cx: &mut Context<Self>) -> AnyElement {
         let p = *Theme::get(cx).palette();
         let mut wrap = div().flex().flex_wrap().gap(px(6.)).max_w(px(440.));
         for (i, chip) in items.into_iter().enumerate() {
             let Chip { label, selected, font, run } = chip;
             wrap = wrap.child(
                 div()
-                    .id(("chip", i))
+                    .id((key, i))
                     .h(px(28.))
                     .px(px(10.))
                     .flex()
@@ -1066,6 +1066,7 @@ fn width_key(key: &'static str) -> &'static str {
         "cursor" => "cursor-w",
         "scrollback" => "scrollback-w",
         "language" => "language-w",
+        "font-weight" => "font-weight-w",
         _ => "other-w",
     }
 }
@@ -1233,7 +1234,7 @@ impl Render for SettingsPage {
             let name = e.name.to_string();
             icon_chips.push(chip(e.name.clone(), e.applied, move |cx| inal_zed::apply_icon_theme(&name, cx)));
         }
-        let icon_chips = self.chips(icon_chips, cx);
+        let icon_chips = self.chips("icon-theme", icon_chips, cx);
         let animations = self.segmented(
             "animations",
             &[("inherit", t!("Follow rustyfiles")), ("on", t!("On")), ("system", t!("Follow Windows")), ("off", t!("Off"))],
@@ -1268,13 +1269,27 @@ impl Render for SettingsPage {
             c.font = Some(f);
             font_chips.push(c);
         }
-        let font_chips = self.chips(font_chips, cx);
+        let font_chips = self.chips("font", font_chips, cx);
         let font_size = self.stepper("font-size", format!("{}", s.font_size), |s| s.font_size = (s.font_size - 1.).round(), |s| s.font_size = (s.font_size + 1.).round(), cx);
         let line_height = self.stepper(
             "line-height",
             format!("{:.2}", s.line_height),
             |s| s.line_height = ((s.line_height - 0.05) * 100.).round() / 100.,
             |s| s.line_height = ((s.line_height + 0.05) * 100.).round() / 100.,
+            cx,
+        );
+        let weight_key = match s.font_weight_value() as u32 {
+            ..=349 => "light",
+            350..=449 => "normal",
+            450..=549 => "medium",
+            550..=649 => "semibold",
+            _ => "bold",
+        };
+        let font_weight = self.segmented(
+            "font-weight",
+            &[("light", t!("Light weight")), ("normal", t!("Normal")), ("medium", t!("Medium")), ("semibold", t!("Semibold")), ("bold", t!("Bold"))],
+            weight_key,
+            |s, v| s.font_weight = v.into(),
             cx,
         );
         let cursor = self.segmented(
@@ -1294,7 +1309,7 @@ impl Render for SettingsPage {
                 Settings::update(cx, |s| s.default_shell = id)
             }));
         }
-        let shell_chips = self.chips(shell_chips, cx);
+        let shell_chips = self.chips("default-shell", shell_chips, cx);
         let scrollback = self.segmented(
             "scrollback",
             &[("1000", "1 000"), ("5000", "5 000"), ("10000", "10 000"), ("50000", "50 000"), ("100000", "100 000")],
@@ -1309,7 +1324,7 @@ impl Render for SettingsPage {
         let hidden = self.switch("hidden", s.show_hidden, |s| s.show_hidden = !s.show_hidden, cx);
         let language = self.segmented(
             "language",
-            &[("inherit", t!("Automatic")), ("en", "English"), ("tr", "Türkçe")],
+            &[("inherit", t!("Automatic")), ("en", "English"), ("tr", "Türkçe"), ("zh", "中文")],
             &s.language,
             |s, v| {
                 s.language = v.into();

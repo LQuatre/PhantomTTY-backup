@@ -23,9 +23,8 @@ inal-panes = { path = "crates/inal-panes" }
 inal-tree = { path = "crates/inal-tree" }
 inal-zed = { path = "crates/inal-zed" }
 
-# Exactly this version: rustyfiles' GPUI Windows fork (patch below) is built for it. A newer gpui-kit asks for a newer
-# gpui-pre-windows, which the patch would then no longer replace.
-gpui-kit = "=0.9.0"
+# The GPUI kit on the official GPUI, the version rustyfiles uses (every gpui crate is our fork, rf-gpui, patched in below).
+gpui-kit = "1.0.0"
 # the image crate GPUI uses (RenderImage frames)
 image = { version = "0.25", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -88,9 +87,29 @@ codegen-units = 16
 incremental = true
 
 [patch.crates-io]
-# rustyfiles' fork of GPUI's Windows layer (window materials, transparent windows for HyperGlass, renderer); the same rev
-# as rustyfiles so inalterm looks and behaves like it.
-gpui-pre-windows = { git = "https://github.com/gelenmedya/gpui-pre-windows", rev = "e377495a0dcb285ee6e13bd3c77616805e3df6c0" }
+# rf-gpui: our fork of the official GPUI (github.com/gelenmedya/rf-gpui, branch `rf`), at the rev rustyfiles uses, so inalterm
+# draws and behaves like it. Every gpui crate comes from it, and gpui-component 1.0 with the one line the newer GPUI needs.
+gpui_bench_metrics = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_derive_refineable = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui-macros = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_apple = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_ios = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_linux = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_macos = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_web = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_platform_windows = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_renderer_d3d11 = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_renderer_metal = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_renderer_wgpu = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_scheduler = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_shared_string = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_util = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_http_client = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_refineable = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui_sum_tree = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
+gpui-component = { git = "https://github.com/gelenmedya/rf-gpui", rev = "554c317187cb72b63b8fdba12fe4bfba923784da" }
 # rustyfiles' copy of Velopack: its update downloads trust the certificates Windows trusts (a proxy or a company network
 # that adds its own root), see vendor/velopack/VENDORED.md there.
 velopack = { git = "https://github.com/gelenmedya/rustyfiles", rev = "8a204b70a1d3a845d0e3fca29ae59ea169e86f4e" }

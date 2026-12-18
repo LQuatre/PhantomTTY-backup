@@ -27,6 +27,9 @@ pub struct Settings {
     pub font_size: f32,
     /// Line height as a multiple of the font size.
     pub line_height: f32,
+    /// How heavy the terminal's text is: "thin", "light", "normal", "medium", "semibold", "bold" or a number from 100
+    /// to 900. Bold text goes heavier by as much.
+    pub font_weight: String,
     /// The interface font; empty is the system's.
     pub ui_font_family: String,
     /// How much of the terminal's background is painted over the window material (0 shows all of the glass, 1 none).
@@ -71,6 +74,7 @@ impl Default for Settings {
             font_family: "Cascadia Mono".into(),
             font_size: 13.0,
             line_height: 1.3,
+            font_weight: "normal".into(),
             ui_font_family: String::new(),
             terminal_opacity: 0.72,
             default_shell: String::new(),
@@ -132,6 +136,22 @@ impl Settings {
         }
         self.padding = self.padding.clamp(4, 36);
         self
+    }
+
+    /// The terminal text's weight, 100..=900 (400 for anything that can't be read).
+    pub fn font_weight_value(&self) -> f32 {
+        let w = self.font_weight.trim().to_ascii_lowercase();
+        match w.as_str() {
+            "thin" => 100.,
+            "extralight" | "extra-light" => 200.,
+            "light" => 300.,
+            "medium" => 500.,
+            "semibold" | "semi-bold" | "demibold" => 600.,
+            "bold" => 700.,
+            "extrabold" | "extra-bold" => 800.,
+            "black" | "heavy" => 900.,
+            n => n.parse::<f32>().ok().filter(|v| v.is_finite()).map_or(400., |v| v.clamp(100., 900.)),
+        }
     }
 
     /// The accent the user chose, as 0xRRGGBB.
@@ -237,6 +257,12 @@ mod tests {
         assert_eq!(s.own_tint(), Some(100));
         let s = Settings::parse("accent = \"teal\"\ntint = -9").unwrap();
         assert_eq!((s.accent.as_str(), s.own_tint()), ("", None));
+    }
+
+    #[test]
+    fn font_weights() {
+        let w = |v: &str| Settings { font_weight: v.into(), ..Default::default() }.font_weight_value();
+        assert_eq!((w("Bold"), w("semibold"), w("normal"), w("650"), w("5000"), w("x")), (700., 600., 400., 650., 900., 400.));
     }
 
     #[test]

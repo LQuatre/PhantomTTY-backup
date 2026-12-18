@@ -8,6 +8,48 @@ pub enum Candidate {
     Url(String),
     /// A path as written; [`resolve_path`] checks it against the file system.
     Path(String),
+    /// A web address without its scheme (`example.com/a/b`): the file or folder of that name when there is one, else
+    /// `https://` and the address.
+    Web(String),
+}
+
+/// Endings a bare address with no path after it must have to be taken for one ("example.com" is a site, "Cargo.toml"
+/// and "main.rs" are files). Country codes that are also common file extensions (rs, sh, py, md, ps, pl...) are left out.
+const BARE_TLDS: [&str; 44] = [
+    "com", "net", "org", "io", "dev", "app", "co", "ai", "me", "tv", "info", "biz", "xyz", "site", "online", "store",
+    "shop", "tech", "cloud", "gg", "so", "to", "ly", "tr", "de", "uk", "us", "eu", "fr", "it", "es", "nl", "ru", "jp",
+    "cn", "in", "br", "ca", "au", "ch", "se", "edu", "gov", "page",
+];
+
+/// `example.com/x`, `shop.example.com.tr`, `localhost:3000/x`: the host (with an optional port) and what follows.
+/// `None` for anything that is no web address.
+fn bare_address(s: &str) -> Option<&str> {
+    if s.contains(['@', '\\']) || s.starts_with(['.', '/', '~', '-']) {
+        return None;
+    }
+    let host_end = s.find('/').unwrap_or(s.len());
+    let (host, port) = match s[..host_end].split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (&s[..host_end], None),
+    };
+    if port.is_some_and(|p| p.is_empty() || p.len() > 5 || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let has_more = host_end < s.len() || port.is_some();
+    if host.eq_ignore_ascii_case("localhost") {
+        return has_more.then_some(s);
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let label_ok = |l: &str| {
+        !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if labels.len() < 2 || !labels.iter().all(|l| label_ok(l)) {
+        return None;
+    }
+    let tld = labels.last()?.to_ascii_lowercase();
+    let tld_ok = (2..=24).contains(&tld.len()) && (tld.bytes().all(|b| b.is_ascii_alphabetic()) || tld.starts_with("xn--"));
+    // with a path or a port any real ending will do; alone, only the common ones
+    (tld_ok && (has_more || BARE_TLDS.contains(&tld.as_str()))).then_some(s)
 }
 
 const SCHEMES: [&str; 6] = ["https://", "http://", "file://", "ftp://", "mailto:", "ssh://"];
@@ -57,6 +99,12 @@ pub fn find(line: &[char], at: usize) -> Option<(Candidate, Range<usize>)> {
     let lead = token.chars().take_while(|c| matches!(c, '(' | '[' | ',' | ';')).count();
     let body: String = token.chars().skip(lead).collect();
     let body = trim_trailing(&body);
+    // a web address written without its scheme (a file of that name still wins, see `Candidate::Web`)
+    if let Some(addr) = bare_address(body) {
+        let s = start + lead;
+        let e = s + addr.chars().count();
+        return (at >= s && at < e).then(|| (Candidate::Web(addr.to_string()), s..e));
+    }
     let body = strip_location(body);
     if body.is_empty() || !looks_like_path(body) {
         return None;
@@ -259,6 +307,24 @@ mod tests {
         assert_eq!(c, Candidate::Url("https://x.io/p?q=1".into()));
         let (c, _) = at("go to www.rust-lang.org", "rust").unwrap();
         assert_eq!(c, Candidate::Url("https://www.rust-lang.org".into()));
+    }
+
+    #[test]
+    fn addresses_without_a_scheme() {
+        let (c, text) = at("bak: buharlounge.net/urun/vozol-rave-56000-pro-cherry-lime.", "urun").unwrap();
+        assert_eq!(c, Candidate::Web("buharlounge.net/urun/vozol-rave-56000-pro-cherry-lime".into()));
+        assert_eq!(text, "buharlounge.net/urun/vozol-rave-56000-pro-cherry-lime");
+        assert_eq!(at("(github.com/gelenmedya/inalterm)", "github").unwrap().0, Candidate::Web("github.com/gelenmedya/inalterm".into()));
+        assert_eq!(at("open example.com.tr now", "example").unwrap().0, Candidate::Web("example.com.tr".into()));
+        assert_eq!(at("on localhost:3000/api", "local").unwrap().0, Candidate::Web("localhost:3000/api".into()));
+        assert_eq!(at("see docs.rs/serde", "docs").unwrap().0, Candidate::Web("docs.rs/serde".into()));
+        // files stay files
+        assert_eq!(at("edit main.rs", "main").unwrap().0, Candidate::Path("main.rs".into()));
+        assert_eq!(at("edit Cargo.toml", "Cargo").unwrap().0, Candidate::Path("Cargo.toml".into()));
+        assert_eq!(at("run install.sh", "install").unwrap().0, Candidate::Path("install.sh".into()));
+        assert_eq!(at("  --> src/main.rs:12:5", "main").unwrap().0, Candidate::Path("src/main.rs".into()));
+        assert_eq!(at("v1.2.3/notes", "notes").unwrap().0, Candidate::Path("v1.2.3/notes".into()));
+        assert_eq!(at("mail a@b.com", "b.com").map(|x| x.0), Some(Candidate::Path("a@b.com".into())));
     }
 
     #[test]

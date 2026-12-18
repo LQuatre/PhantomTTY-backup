@@ -151,6 +151,8 @@ impl Fonts {
 
     /// The terminal font at the given weight and style, with its fallbacks.
     pub fn mono(&self, weight: FontWeight, style: FontStyle) -> Font {
+        // the setting moves every weight by the same step: normal text at the chosen weight, bold above it
+        let weight = FontWeight((weight.0 + self.mono_weight - 400.).clamp(100., 900.));
         Font {
             family: self.mono_family.clone(),
             features: if self.ligatures { FontFeatures::default() } else { FontFeatures::disable_ligatures() },

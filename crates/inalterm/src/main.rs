@@ -3,7 +3,9 @@
 //! inalterm: a terminal built with GPUI, an add-on of rustyfiles.
 
 mod app;
+mod admin;
 mod args;
+mod handoff;
 mod glass;
 mod i18n_tr;
 mod items;
@@ -71,6 +73,8 @@ fn main() {
         Some(cwd) => app::Start::Folder(Some(cwd)),
         None => app::Start::Restore,
     };
+    // windows a restart handed over (not when rustyfiles opens a folder: they wait for the next plain start)
+    let handed_over = if matches!(start, app::Start::Restore) { handoff::take() } else { None };
 
     gpui_kit::application().with_assets(Assets).run(move |cx| {
         // Inal Sans (Cal Sans UI, renamed), embedded so it need not be installed
@@ -101,7 +105,15 @@ fn main() {
         })
         .detach();
 
-        open_main_window(start, cx);
+        // a restart (an update) hands its windows over: each comes back where it was, its shells still running
+        match handed_over {
+            Some(h) => {
+                for w in h.windows {
+                    open_main_window(app::Start::Layout { layout: w.layout, window: w.window }, cx);
+                }
+            }
+            None => open_main_window(start, cx),
+        }
         cx.activate(true);
         update::check_in_background();
     });
@@ -123,9 +135,12 @@ pub fn open_main_window(start: app::Start, cx: &mut App) {
             }
         })
         .collect();
-    // a second window opens a little lower and to the right of the saved place
-    let offset = if cx.windows().is_empty() { 0. } else { 28. * cx.windows().len() as f32 };
-    let place = saved.window.and_then(|w| state::fit(&w, &screens).map(|r| (r, w.maximized)));
+    // a second window opens a little lower and to the right of the saved place; a handed over one where it was
+    let (offset, placed) = match &start {
+        app::Start::Layout { window, .. } => (0., *window),
+        _ => (if cx.windows().is_empty() { 0. } else { 28. * cx.windows().len() as f32 }, saved.window),
+    };
+    let place = placed.and_then(|w| state::fit(&w, &screens).map(|r| (r, w.maximized)));
     let window_bounds = match place {
         Some((r, maximized)) => {
             let b = Bounds::new(point(px(r.x + offset), px(r.y + offset)), size(px(r.w), px(r.h)));
@@ -146,8 +161,12 @@ pub fn open_main_window(start: app::Start, cx: &mut App) {
         window_background: inal_ui::Theme::get(cx).look.material,
         ..base
     };
-    let result = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::Workspace::new(start, saved, window, cx)));
-    if let Err(e) = result {
-        log::error!("could not open a window: {e}");
-    }
+    // (gpui-kit 1.0 opens a window through a task that ends a tick later: nothing here needs the window itself, only its failure)
+    let opening = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| app::Workspace::new(start, saved, window, cx)));
+    cx.spawn(async move |_| {
+        if let Err(e) = opening.await {
+            log::error!("could not open a window: {e}");
+        }
+    })
+    .detach();
 }

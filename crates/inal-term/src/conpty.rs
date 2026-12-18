@@ -298,6 +298,10 @@ pub fn spawn(cmdline: &str, cwd: Option<&Path>, env: &[u16], cols: u16, rows: u1
         let mut cmd = wide(OsStr::new(cmdline));
         let cwd_w = cwd.map(|c| wide(c.as_os_str()));
         let mut pi = PROCESS_INFORMATION::default();
+        // Ctrl+C on for the child: it inherits this process's "ignore Ctrl+C", which whatever started inalterm (or the
+        // pseudoconsole's creation) may have left set, and then ^C never interrupts a program in it (node-pty does
+        // the same after CreatePseudoConsole)
+        let _ = windows::Win32::System::Console::SetConsoleCtrlHandler(None, false);
         let made = CreateProcessW(
             PCWSTR::null(),
             Some(PWSTR(cmd.as_mut_ptr())),

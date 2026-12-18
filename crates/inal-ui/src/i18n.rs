@@ -1,11 +1,12 @@
-//! Interface language: English (the source texts) and Turkish.
+//! Interface language: English (the source texts), Turkish and Simplified Chinese.
 //!
 //! Code writes English: `t!("New terminal")` returns the text in the active language. Turkish texts live in tables
 //! keyed by the English text; each crate adds its own with `i18n::add_turkish(&[("New terminal", "Yeni terminal")])`
 //! at start (inal-ui's are added by `init`). A text without a translation shows in English.
 //!
 //! The language comes from inalterm's "language" setting, else `--lang` (rustyfiles passes "system", "tr", "en" or a
-//! locale such as "tr-TR"), else Windows' UI language. Anything but Turkish is English.
+//! locale such as "tr-TR"), else Windows' UI language. Chinese texts are one table for every crate (`i18n_zh`).
+//! Anything but Turkish and Chinese is English.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -15,6 +16,7 @@ use std::sync::{LazyLock, RwLock};
 pub enum Lang {
     En,
     Tr,
+    Zh,
 }
 
 static LANG: AtomicU8 = AtomicU8::new(0);
@@ -26,7 +28,11 @@ pub fn parse_tag(tag: &str) -> Option<Lang> {
     if t.is_empty() || t == "system" || t == "inherit" {
         return None;
     }
-    Some(if t.split(['-', '_']).next() == Some("tr") { Lang::Tr } else { Lang::En })
+    Some(match t.split(['-', '_']).next() {
+        Some("tr") => Lang::Tr,
+        Some("zh") => Lang::Zh,
+        _ => Lang::En,
+    })
 }
 
 /// Sets the language from inalterm's setting (`setting`) and rustyfiles' `--lang` (`arg`), in that order, falling back
@@ -46,7 +52,11 @@ pub fn set_lang(lang: Lang) {
 }
 
 pub fn lang() -> Lang {
-    if LANG.load(Ordering::Relaxed) == Lang::Tr as u8 { Lang::Tr } else { Lang::En }
+    match LANG.load(Ordering::Relaxed) {
+        v if v == Lang::Tr as u8 => Lang::Tr,
+        v if v == Lang::Zh as u8 => Lang::Zh,
+        _ => Lang::En,
+    }
 }
 
 /// Adds Turkish texts (English text, Turkish text). Later entries win.
@@ -57,11 +67,14 @@ pub fn add_turkish(table: &'static [(&'static str, &'static str)]) {
 
 /// The text of `key` (an English text) in the active language.
 pub fn tr(key: &'static str) -> &'static str {
-    if lang() == Lang::En {
-        return key;
+    match lang() {
+        Lang::En => key,
+        Lang::Tr => TURKISH.read().ok().and_then(|m| m.get(key).copied()).unwrap_or(key),
+        Lang::Zh => CHINESE.get(key).copied().unwrap_or(key),
     }
-    TURKISH.read().ok().and_then(|m| m.get(key).copied()).unwrap_or(key)
 }
+
+static CHINESE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| crate::i18n_zh::ZH.iter().copied().collect());
 
 /// Puts values into a text's `{name}` placeholders.
 pub fn fill(text: &str, args: &[(&str, &str)]) -> String {
@@ -96,6 +109,8 @@ mod tests {
 
     #[test]
     fn tags() {
+        assert_eq!(parse_tag("zh-CN"), Some(Lang::Zh));
+        assert_eq!(parse_tag("zh_Hans"), Some(Lang::Zh));
         assert_eq!(parse_tag("tr"), Some(Lang::Tr));
         assert_eq!(parse_tag("tr-TR"), Some(Lang::Tr));
         assert_eq!(parse_tag("en-US"), Some(Lang::En));

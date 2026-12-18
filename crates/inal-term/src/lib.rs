@@ -20,11 +20,14 @@ mod conpty;
 mod element;
 mod engine;
 mod env;
+#[cfg(windows)]
+pub mod host;
 mod keys;
 mod layout;
 mod links;
 mod mouse;
 mod osc;
+pub mod replay;
 mod shells;
 mod status;
 mod view;
@@ -88,6 +91,10 @@ pub struct SpawnOptions {
     pub cwd: Option<PathBuf>,
     /// Extra environment variables.
     pub env: Vec<(String, String)>,
+    /// A session of the session host to take over (a window detached it); when it is gone a new shell starts.
+    pub attach: Option<String>,
+    /// A name the user gave the tab (kept in place of the program's title).
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -33,9 +33,7 @@ fn main() {
             term.focus_handle(cx).focus(window, cx);
             cx.new(|_| Demo { term })
         });
-        if let Err(e) = opened {
-            eprintln!("no window: {e}");
-        }
+        opened.detach();
         cx.activate(true);
     });
 }
